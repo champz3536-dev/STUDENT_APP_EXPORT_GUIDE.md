@@ -1,0 +1,8 @@
+{
+  "name": "ElectroLab 360 - TESTING",
+  "description": "Design Arduino circuits, write firmware, and simulate electronics projects in one browser workspace.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

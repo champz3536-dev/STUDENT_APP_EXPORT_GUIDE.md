@@ -1,0 +1,594 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCertId(id) {
+      return id is string && id.size() >= 16 && id.size() <= 32 && id.matches('^EL360-(L[1-4]|ALL)-[A-Z0-9]{4}-[A-Z0-9]{4}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn()
+        && request.auth.token.get('email_verified', false) == true
+        && request.auth.token.get('email', '') is string
+        && request.auth.token.get('email', '').size() >= 3
+        && request.auth.token.get('email', '').size() <= 200;
+    }
+
+    function emailToKey(email) {
+      return email.lower()
+        .replace('%', '_PCT_')
+        .replace('\\+', '_PLUS_')
+        .replace('@', '_AT_')
+        .replace('\\.', '_DOT_');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isEmailVerified()
+        && request.auth.token.get('email', '') == 'electrolab360@gmail.com';
+    }
+
+    function isBlocked(userId) {
+      return exists(/databases/$(database)/documents/blockedUsers/$(userId));
+    }
+
+    function isListedTester() {
+      return isEmailVerified()
+        && exists(/databases/$(database)/documents/testers/$(emailToKey(request.auth.token.email)));
+    }
+
+    function hasTestingAccess() {
+      return isAdmin() || (isListedTester() && !isBlocked(request.auth.uid));
+    }
+
+    // --- Validation Blueprints ---
+    function isValidOptionalPhotoURL(data) {
+      return !('photoURL' in data) || (
+        data.photoURL is string &&
+        data.photoURL.size() <= 500
+      );
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 100
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 200
+        && data.email == request.auth.token.email
+        && isValidOptionalPhotoURL(data)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTesterEntry(data, testerId) {
+      return data.keys().hasAll(['email', 'addedBy', 'createdAt'])
+        && data.keys().hasOnly(['email', 'note', 'addedBy', 'createdAt'])
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 200
+        && emailToKey(data.email) == testerId
+        && (!('note' in data) || (data.note is string && data.note.size() <= 200))
+        && data.addedBy is string
+        && data.addedBy.size() >= 3
+        && data.addedBy.size() <= 200
+        && data.addedBy.lower() == 'electrolab360@gmail.com'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBlockedUser(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'reason', 'blockedBy', 'blockedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'reason', 'blockedBy', 'blockedAt'])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.email is string
+        && data.email.size() <= 200
+        && data.reason is string
+        && data.reason.size() <= 300
+        && data.blockedBy is string
+        && data.blockedBy.size() >= 3
+        && data.blockedBy.size() <= 200
+        && data.blockedBy.lower() == 'electrolab360@gmail.com'
+        && data.blockedAt is timestamp;
+    }
+
+    function isValidCircuitArray(listData, maxSize) {
+      return listData is list
+        && listData.size() <= maxSize
+        && (listData.size() == 0 || listData[0] is map);
+    }
+
+    function isValidProject(data, projectId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'name',
+          'description',
+          'board',
+          'code',
+          'circuitParts',
+          'circuitWires',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'name',
+          'description',
+          'board',
+          'code',
+          'circuitParts',
+          'circuitWires',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string
+        && isValidId(data.id)
+        && data.id == projectId
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 80
+        && data.description is string
+        && data.description.size() <= 300
+        && data.board is string
+        && data.board == 'arduino-uno'
+        && data.code is string
+        && data.code.size() <= 32000
+        && isValidCircuitArray(data.circuitParts, 100)
+        && isValidCircuitArray(data.circuitWires, 200)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMinorConsentFields(data) {
+      return data.age >= 18
+        ? (!('isMinor' in data) || data.isMinor == false)
+          && (!('guardianConsent' in data) || data.guardianConsent is bool)
+          && (!('guardianName' in data) || (data.guardianName is string && data.guardianName.size() <= 100))
+          && (!('guardianEmail' in data) || (data.guardianEmail is string && data.guardianEmail.size() <= 200))
+          && (!('guardianRelationship' in data) || data.guardianRelationship in ['Parent', 'Legal Guardian'])
+          && (!('consentMethod' in data) || data.consentMethod == 'parent-google-signin')
+          && (!('consentVerifiedAt' in data) || data.consentVerifiedAt is timestamp)
+        : ('isMinor' in data && data.isMinor == true)
+          && ('guardianConsent' in data && data.guardianConsent == true)
+          && ('guardianName' in data && data.guardianName is string && data.guardianName.size() >= 1 && data.guardianName.size() <= 100)
+          && ('guardianEmail' in data && data.guardianEmail is string && data.guardianEmail.size() >= 3 && data.guardianEmail.size() <= 200 && data.guardianEmail.lower() == request.auth.token.email.lower())
+          && ('guardianRelationship' in data && data.guardianRelationship in ['Parent', 'Legal Guardian'])
+          && ('consentMethod' in data && data.consentMethod == 'parent-google-signin')
+          && ('consentVerifiedAt' in data && data.consentVerifiedAt is timestamp);
+    }
+
+    function isValidLearnerProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'fullName',
+          'email',
+          'age',
+          'school',
+          'learningMode',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'fullName',
+          'email',
+          'age',
+          'school',
+          'learningMode',
+          'isMinor',
+          'guardianConsent',
+          'guardianName',
+          'guardianEmail',
+          'guardianRelationship',
+          'consentMethod',
+          'consentVerifiedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.fullName is string
+        && data.fullName.size() >= 1
+        && data.fullName.size() <= 100
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 200
+        && data.email == request.auth.token.email
+        && data.age is int
+        && data.age >= 1
+        && data.age <= 120
+        && data.school is string
+        && data.school.size() >= 1
+        && data.school.size() <= 120
+        && data.learningMode in ['junior', 'standard']
+        && ((data.age <= 12 && data.learningMode == 'junior') || (data.age > 12 && data.learningMode == 'standard'))
+        && isValidMinorConsentFields(data)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBoundedStringArray(arr, maxLen) {
+      return arr is list
+        && arr.size() <= maxLen
+        && (arr.size() == 0 || arr[0] is string);
+    }
+
+    function isValidLearnerProgress(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'completedExperiments',
+          'completedTasks',
+          'completedProjects',
+          'quizScores',
+          'totalPoints',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'completedExperiments',
+          'completedTasks',
+          'completedProjects',
+          'quizScores',
+          'totalPoints',
+          'certificateId',
+          'certificateIssuedAt',
+          'certificateIds',
+          'certificateIssuedDates',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidBoundedStringArray(data.completedExperiments, 60)
+        && isValidBoundedStringArray(data.completedTasks, 300)
+        && isValidBoundedStringArray(data.completedProjects, 8)
+        && data.quizScores is map
+        && data.quizScores.size() <= 60
+        && data.totalPoints is int
+        && data.totalPoints >= 0
+        && data.totalPoints <= 10000
+        && (!('certificateId' in data) || (data.certificateId is string && data.certificateId.size() >= 1 && data.certificateId.size() <= 64))
+        && (!('certificateIssuedAt' in data) || (data.certificateIssuedAt is timestamp))
+        && (!('certificateIds' in data) || (data.certificateIds is map && data.certificateIds.size() <= 5))
+        && (!('certificateIssuedDates' in data) || (data.certificateIssuedDates is map && data.certificateIssuedDates.size() <= 5))
+        && data.updatedAt is timestamp;
+    }
+
+    function hasTierCompletion(tier, progData) {
+      return (tier == 'L1'
+          && progData.completedExperiments.hasAll(['exp-1','exp-2','exp-3','exp-4','exp-5','exp-6','exp-7','exp-8','exp-9','exp-10','exp-11','exp-12','exp-13','exp-14','exp-15'])
+          && progData.completedProjects.hasAll(['proj-l1-traffic','proj-l1-doorbell']))
+        || (tier == 'L2'
+          && progData.completedExperiments.hasAll(['exp-16','exp-17','exp-18','exp-19','exp-20','exp-21','exp-22','exp-23','exp-24','exp-25','exp-26','exp-27','exp-28','exp-29','exp-30'])
+          && progData.completedProjects.hasAll(['proj-l2-nightlamp','proj-l2-tempalarm']))
+        || (tier == 'L3'
+          && progData.completedExperiments.hasAll(['exp-31','exp-32','exp-33','exp-34','exp-35','exp-36','exp-37','exp-38','exp-39','exp-40','exp-41','exp-42','exp-43','exp-44','exp-45'])
+          && progData.completedProjects.hasAll(['proj-l3-parking','proj-l3-dustbin']))
+        || (tier == 'L4'
+          && progData.completedExperiments.hasAll(['exp-46','exp-47','exp-48','exp-49','exp-50','exp-51','exp-52','exp-53','exp-54','exp-55','exp-56','exp-57','exp-58','exp-59','exp-60'])
+          && progData.completedProjects.hasAll(['proj-l4-blindstick','proj-l4-home']))
+        || (tier == 'ALL'
+          && progData.completedExperiments.size() >= 60
+          && progData.completedProjects.hasAll(['proj-l1-traffic','proj-l1-doorbell','proj-l2-nightlamp','proj-l2-tempalarm','proj-l3-parking','proj-l3-dustbin','proj-l4-blindstick','proj-l4-home']));
+    }
+
+    function isValidPublicCertificate(data, certId) {
+      return data.keys().hasAll([
+          'certificateId',
+          'ownerId',
+          'recipientName',
+          'title',
+          'tier',
+          'levelLabel',
+          'schoolDisplay',
+          'totalPoints',
+          'issuedBy',
+          'issuedAt',
+          'status',
+          'testingSite'
+        ])
+        && data.keys().hasOnly([
+          'certificateId',
+          'ownerId',
+          'recipientName',
+          'title',
+          'tier',
+          'levelLabel',
+          'schoolDisplay',
+          'totalPoints',
+          'issuedBy',
+          'issuedAt',
+          'status',
+          'testingSite'
+        ])
+        && data.certificateId is string
+        && isValidCertId(data.certificateId)
+        && data.certificateId == certId
+        && data.certificateId.matches('^EL360-' + data.tier + '-[A-Z0-9]{4}-[A-Z0-9]{4}$')
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.recipientName is string
+        && data.recipientName.size() >= 1
+        && data.recipientName.size() <= 100
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.tier in ['L1', 'L2', 'L3', 'L4', 'ALL']
+        && data.levelLabel is string
+        && data.levelLabel.size() >= 1
+        && data.levelLabel.size() <= 120
+        && data.schoolDisplay is string
+        && data.schoolDisplay.size() <= 120
+        && data.schoolDisplay.lower() != 'other'
+        && data.totalPoints is int
+        && data.totalPoints >= 0
+        && data.totalPoints <= 1900
+        && data.issuedBy == 'ElectroLab 360'
+        && data.issuedAt is timestamp
+        && data.status in ['valid', 'revoked']
+        && data.testingSite == true;
+    }
+
+    // --- Admin-Managed Tester Allowlist ---
+    match /testers/{testerId} {
+      allow get: if isValidId(testerId)
+        && (isAdmin() || (isEmailVerified() && testerId == emailToKey(request.auth.token.email)));
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(testerId)
+        && isValidTesterEntry(incoming(), testerId)
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isAdmin() && isValidId(testerId);
+    }
+
+    // --- Testing-Database-Only Blocked Users (Never touches Firebase Auth) ---
+    match /blockedUsers/{userId} {
+      allow get: if isValidId(userId) && (isAdmin() || isOwner(userId));
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(userId)
+        && isValidBlockedUser(incoming(), userId)
+        && incoming().blockedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(userId)
+        && isValidBlockedUser(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().blockedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'reason', 'blockedBy', 'blockedAt']);
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // --- Private User Profiles (Owner or Admin, gated by tester allowlist & block) ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isAdmin() || isOwner(userId));
+      allow list: if isAdmin();
+
+      allow create: if hasTestingAccess()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if hasTestingAccess()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // --- User-Owned Electronics Projects ---
+    match /projects/{projectId} {
+      allow get: if isSignedIn()
+        && isValidId(projectId)
+        && (isAdmin() || (hasTestingAccess() && existing().ownerId == request.auth.uid));
+
+      allow list: if isAdmin()
+        || (hasTestingAccess() && resource.data.ownerId == request.auth.uid);
+
+      allow create: if hasTestingAccess()
+        && isValidId(projectId)
+        && isValidProject(incoming(), projectId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if hasTestingAccess()
+        && isValidId(projectId)
+        && isValidProject(incoming(), projectId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().id == existing().id
+        && incoming().board == existing().board
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['code', 'circuitParts', 'circuitWires', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'code', 'circuitParts', 'circuitWires', 'updatedAt'])
+        );
+
+      allow delete: if isValidId(projectId)
+        && (isAdmin() || (hasTestingAccess() && existing().ownerId == request.auth.uid));
+    }
+
+    // --- Legacy Consent Records (Email-code flow removed; writes disabled, delete/read kept for cleanup) ---
+    match /consentRecords/{userId} {
+      allow get: if isValidId(userId) && (isAdmin() || isOwner(userId));
+      allow list: if isAdmin();
+
+      allow create: if false;
+      allow update: if false;
+
+      allow delete: if isValidId(userId)
+        && (isAdmin() || (hasTestingAccess() && isOwner(userId)));
+    }
+
+    // --- Private Arduino Learning Profiles ---
+    match /learnerProfiles/{userId} {
+      allow get: if isValidId(userId) && (isAdmin() || isOwner(userId));
+      allow list: if isAdmin();
+
+      allow create: if hasTestingAccess()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidLearnerProfile(incoming(), userId)
+        && (incoming().age >= 18 || incoming().consentVerifiedAt == request.time)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if hasTestingAccess()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidLearnerProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && !(existing().age < 18 && incoming().age >= 18)
+        && (
+          incoming().age >= 18
+          || (existing().age < 18 && 'consentVerifiedAt' in existing() && incoming().consentVerifiedAt == existing().consentVerifiedAt)
+          || incoming().consentVerifiedAt == request.time
+        )
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName',
+          'age',
+          'school',
+          'learningMode',
+          'isMinor',
+          'guardianConsent',
+          'guardianName',
+          'guardianEmail',
+          'guardianRelationship',
+          'consentMethod',
+          'consentVerifiedAt',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(userId)
+        && (isAdmin() || (hasTestingAccess() && isOwner(userId)));
+    }
+
+    // --- Private Arduino Learning Progress ---
+    match /learnerProgress/{userId} {
+      allow get: if isValidId(userId) && (isAdmin() || isOwner(userId));
+      allow list: if isAdmin();
+
+      allow create: if hasTestingAccess()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidLearnerProgress(incoming(), userId)
+        && incoming().updatedAt == request.time;
+
+      allow update: if hasTestingAccess()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidLearnerProgress(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'completedExperiments',
+          'completedTasks',
+          'completedProjects',
+          'quizScores',
+          'totalPoints',
+          'certificateId',
+          'certificateIssuedAt',
+          'certificateIds',
+          'certificateIssuedDates',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(userId)
+        && (isAdmin() || (hasTestingAccess() && isOwner(userId)));
+    }
+
+    // --- Issued Public Certificates (Exact-ID public check; no public list scraping) ---
+    match /publicCertificates/{certId} {
+      allow get: if isValidCertId(certId);
+      allow list: if isAdmin();
+
+      allow create: if hasTestingAccess()
+        && isValidCertId(certId)
+        && isValidPublicCertificate(incoming(), certId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'valid'
+        && incoming().issuedAt == request.time
+        && exists(/databases/$(database)/documents/learnerProfiles/$(request.auth.uid))
+        && incoming().recipientName == get(/databases/$(database)/documents/learnerProfiles/$(request.auth.uid)).data.fullName
+        && (
+          (get(/databases/$(database)/documents/learnerProfiles/$(request.auth.uid)).data.school.lower() == 'other' && incoming().schoolDisplay == '')
+          || (get(/databases/$(database)/documents/learnerProfiles/$(request.auth.uid)).data.school.lower() != 'other' && incoming().schoolDisplay == get(/databases/$(database)/documents/learnerProfiles/$(request.auth.uid)).data.school)
+        )
+        && exists(/databases/$(database)/documents/learnerProgress/$(request.auth.uid))
+        && hasTierCompletion(incoming().tier, get(/databases/$(database)/documents/learnerProgress/$(request.auth.uid)).data);
+
+      allow update: if isAdmin()
+        && isValidCertId(certId)
+        && isValidPublicCertificate(incoming(), certId)
+        && incoming().certificateId == existing().certificateId
+        && incoming().ownerId == existing().ownerId
+        && incoming().tier == existing().tier
+        && incoming().issuedAt == existing().issuedAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+
+      allow delete: if isValidCertId(certId)
+        && (isAdmin() || (hasTestingAccess() && existing().ownerId == request.auth.uid));
+    }
+  }
+}

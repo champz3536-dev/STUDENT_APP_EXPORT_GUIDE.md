@@ -1,0 +1,538 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account metadata created when an authorized tester or admin signs into the ElectroLab 360 testing database.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth user ID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Display name shown in the dashboard header."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200,
+          "description": "Verified account email address."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional avatar image URL from Google Auth."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "TesterEntry": {
+      "title": "TesterEntry",
+      "description": "Admin-managed allowlist entry granting testing-site access to a verified Google account email.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200,
+          "description": "Lowercase email address allowed to use the testing site."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Optional admin label describing the tester."
+        },
+        "addedBy": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200,
+          "description": "Admin email that added this tester."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the tester was added."
+        }
+      },
+      "required": ["email", "addedBy", "createdAt"]
+    },
+    "BlockedUser": {
+      "title": "BlockedUser",
+      "description": "Testing-database-only block marker. Does not modify or disable Firebase Auth users shared with the student site.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the blocked user on the testing site."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200,
+          "description": "Email address associated with the blocked testing user."
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional admin reason for blocking."
+        },
+        "blockedBy": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200,
+          "description": "Admin email that placed the block."
+        },
+        "blockedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the user was blocked."
+        }
+      },
+      "required": ["uid", "email", "reason", "blockedBy", "blockedAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "An electronics project owned by a single user, storing metadata, firmware code, and circuit layout.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Project document identifier."
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user who owns this project."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "User-facing project title."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Short summary of the circuit or experiment."
+        },
+        "board": {
+          "type": "string",
+          "enum": ["arduino-uno"],
+          "description": "Target microcontroller board."
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 32000,
+          "description": "Starter or edited Arduino sketch source code."
+        },
+        "circuitParts": {
+          "type": "array",
+          "description": "Serialized list of circuit components placed on the canvas."
+        },
+        "circuitWires": {
+          "type": "array",
+          "description": "Serialized list of wire connections between component pins."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the project was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the project was last saved."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "description",
+        "board",
+        "code",
+        "circuitParts",
+        "circuitWires",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ConsentRecord": {
+      "title": "ConsentRecord",
+      "description": "Legacy email-code consent records (no longer created or updated; read/delete only for cleanup).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Learner Firebase Auth UID."
+        },
+        "studentEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200,
+          "description": "Verified email of the minor learner."
+        },
+        "guardianName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Full name of the consenting parent or legal guardian."
+        },
+        "guardianEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200,
+          "description": "Verified email address of the parent or legal guardian."
+        },
+        "guardianRelationship": {
+          "type": "string",
+          "enum": ["Parent", "Legal Guardian"],
+          "description": "Relationship to the learner."
+        },
+        "consentMethod": {
+          "type": "string",
+          "enum": ["email-verification-code"],
+          "description": "Verification method used."
+        },
+        "verificationHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "SHA-256 hash of the server-verified consent proof."
+        },
+        "verifiedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when parent/guardian consent was recorded."
+        }
+      },
+      "required": [
+        "uid",
+        "studentEmail",
+        "guardianName",
+        "guardianEmail",
+        "guardianRelationship",
+        "consentMethod",
+        "verificationHash",
+        "verifiedAt"
+      ]
+    },
+    "LearnerProfile": {
+      "title": "LearnerProfile",
+      "description": "Private Arduino Learning sign-up profile with automatic age-based mode and mandatory verified parent/guardian consent for learners under 18.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Learner name used on the certificate."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200,
+          "description": "Verified account email address."
+        },
+        "age": {
+          "type": "integer",
+          "description": "Learner age (1–120). Age 1–12 Junior mode; above 12 Standard mode; under 18 requires verified guardian consent."
+        },
+        "school": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "School or institute name, or 'Other'."
+        },
+        "learningMode": {
+          "type": "string",
+          "enum": ["junior", "standard"],
+          "description": "Automatically assigned from age: junior for 1–12, standard for 13+."
+        },
+        "isMinor": {
+          "type": "boolean",
+          "description": "True when age < 18."
+        },
+        "guardianConsent": {
+          "type": "boolean",
+          "description": "Must be true when age < 18."
+        },
+        "guardianName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Parent or legal guardian full name."
+        },
+        "guardianEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200,
+          "description": "Signed-in parent or legal guardian Google account email."
+        },
+        "guardianRelationship": {
+          "type": "string",
+          "enum": ["Parent", "Legal Guardian"],
+          "description": "Relationship of the consenting adult."
+        },
+        "consentMethod": {
+          "type": "string",
+          "enum": ["parent-google-signin"],
+          "description": "Parent or guardian signed in with Google and ticked the consent checkbox."
+        },
+        "consentVerifiedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when parent/guardian ticked the consent box and saved."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the learner profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the learner profile was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "fullName",
+        "email",
+        "age",
+        "school",
+        "learningMode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LearnerProgress": {
+      "title": "LearnerProgress",
+      "description": "Private Arduino Learning progress, completed experiments/tasks/projects, points, and issued certificate IDs.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "completedExperiments": {
+          "type": "array",
+          "description": "Completed experiment IDs (max 60)."
+        },
+        "completedTasks": {
+          "type": "array",
+          "description": "Completed task keys in expId:taskId format (max 300)."
+        },
+        "completedProjects": {
+          "type": "array",
+          "description": "Completed level project IDs (max 8)."
+        },
+        "quizScores": {
+          "type": "object",
+          "description": "Best quiz score map keyed by experiment ID (max 60 keys)."
+        },
+        "totalPoints": {
+          "type": "integer",
+          "description": "Total earned learning points (0–10000)."
+        },
+        "certificateId": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Issued Master certificate verification ID."
+        },
+        "certificateIssuedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the Master certificate was issued."
+        },
+        "certificateIds": {
+          "type": "object",
+          "description": "Map of tier key (L1, L2, L3, L4, ALL) to issued unique certificate ID."
+        },
+        "certificateIssuedDates": {
+          "type": "object",
+          "description": "Map of tier key (L1, L2, L3, L4, ALL) to ISO issue date string."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when progress was last saved."
+        }
+      },
+      "required": [
+        "uid",
+        "completedExperiments",
+        "completedTasks",
+        "completedProjects",
+        "quizScores",
+        "totalPoints",
+        "updatedAt"
+      ]
+    },
+    "PublicCertificate": {
+      "title": "PublicCertificate",
+      "description": "Non-PII public verification record created only after completing a level or the full course. Lookup is by exact ID only; listing is admin-only.",
+      "type": "object",
+      "properties": {
+        "certificateId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^EL360-(L[1-4]|ALL)-[A-Z0-9]{4}-[A-Z0-9]{4}$",
+          "description": "Unique public verification ID matching document ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID for rule ownership checks (stripped by public API response)."
+        },
+        "recipientName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Student name displayed on the certificate."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Certificate title."
+        },
+        "tier": {
+          "type": "string",
+          "enum": ["L1", "L2", "L3", "L4", "ALL"],
+          "description": "Certificate tier."
+        },
+        "levelLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Level/track label."
+        },
+        "schoolDisplay": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "School/institute name, or empty string when 'Other'."
+        },
+        "totalPoints": {
+          "type": "integer",
+          "description": "Verified earned points for this level or full course."
+        },
+        "issuedBy": {
+          "type": "string",
+          "enum": ["ElectroLab 360"],
+          "description": "Issuing organization."
+        },
+        "issuedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when issued."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["valid", "revoked"],
+          "description": "Current verification status."
+        },
+        "testingSite": {
+          "type": "boolean",
+          "description": "Marks records issued on the testing database."
+        }
+      },
+      "required": [
+        "certificateId",
+        "ownerId",
+        "recipientName",
+        "title",
+        "tier",
+        "levelLabel",
+        "schoolDisplay",
+        "totalPoints",
+        "issuedBy",
+        "issuedAt",
+        "status",
+        "testingSite"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private user profiles isolated to the owner and admin on the testing database."
+    },
+    "/testers/{testerId}": {
+      "schema": {
+        "$ref": "#/entities/TesterEntry"
+      },
+      "description": "Admin-managed allowlist of emails permitted to access the testing site."
+    },
+    "/blockedUsers/{userId}": {
+      "schema": {
+        "$ref": "#/entities/BlockedUser"
+      },
+      "description": "Testing-database-only block list. Does not affect Firebase Auth accounts."
+    },
+    "/projects/{projectId}": {
+      "schema": {
+        "$ref": "#/entities/Project"
+      },
+      "description": "User-owned electronics projects gated by tester allowlist and block status; admin can read/preview and delete on removal."
+    },
+    "/consentRecords/{userId}": {
+      "schema": {
+        "$ref": "#/entities/ConsentRecord"
+      },
+      "description": "Legacy email-code consent records (writes disabled; retained read/delete only for cleanup)."
+    },
+    "/learnerProfiles/{userId}": {
+      "schema": {
+        "$ref": "#/entities/LearnerProfile"
+      },
+      "description": "Private Arduino Learning profiles requiring parent/guardian Google sign-in and ticked consent checkbox when age < 18."
+    },
+    "/learnerProgress/{userId}": {
+      "schema": {
+        "$ref": "#/entities/LearnerProgress"
+      },
+      "description": "Private Arduino Learning progress documents isolated to owner and admin."
+    },
+    "/publicCertificates/{certId}": {
+      "schema": {
+        "$ref": "#/entities/PublicCertificate"
+      },
+      "description": "Issued certificates verifiable publicly by exact ID only; created only after completing the tier."
+    }
+  }
+}
