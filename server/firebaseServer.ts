@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import {
   ADMIN_EMAIL,
   EXPECTED_TESTING_DB_ID,
+  TESTING_SITE,
   emailToKey,
   isAdminEmail,
 } from '../src/lib/testingConfig.ts';
@@ -353,11 +354,11 @@ export async function evaluateUserAccess(
 
   const key = emailToKey(user.email);
   const [testerDoc, blockedDoc] = await Promise.all([
-    fsGetDoc(`testers/${key}`, user.idToken).catch(() => null),
+    TESTING_SITE ? fsGetDoc(`testers/${key}`, user.idToken).catch(() => null) : Promise.resolve(null),
     fsGetDoc(`blockedUsers/${user.uid}`, user.idToken).catch(() => null),
   ]);
 
-  const isTester = testerDoc !== null;
+  const isTester = TESTING_SITE ? testerDoc !== null : true;
   const isBlocked = blockedDoc !== null;
   const blockReason =
     blockedDoc && typeof blockedDoc.fields.reason === 'string' && blockedDoc.fields.reason
@@ -365,7 +366,7 @@ export async function evaluateUserAccess(
       : null;
 
   return {
-    allowed: isTester && !isBlocked,
+    allowed: (TESTING_SITE ? isTester : true) && !isBlocked,
     isAdmin: false,
     isTester,
     isBlocked,

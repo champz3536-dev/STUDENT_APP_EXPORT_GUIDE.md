@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Download, Monitor, Smartphone, X } from 'lucide-react';
+import { Download, ExternalLink, Monitor, Smartphone, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {
@@ -7,33 +7,54 @@ interface PWAInstallButtonProps {
 }
 
 export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = false }) => {
-  const { isInstallable, isInstalled, isIOS, isAndroid, install } = usePWAInstall();
+  const { isInstallable, isInstalled, isIOS, isAndroid, isInIframe, install } = usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
+  const [installing, setInstalling] = useState(false);
+  const [installNotice, setInstallNotice] = useState<string | null>(null);
 
   if (isInstalled) {
     return null;
   }
 
+  const triggerInstall = async () => {
+    setInstallNotice(null);
+    setInstalling(true);
+    try {
+      const accepted = await install();
+      if (!accepted) {
+        setInstallNotice('Installation was cancelled or not completed. You can try again or use your browser menu.');
+      } else {
+        setShowGuide(false);
+      }
+    } finally {
+      setInstalling(false);
+    }
+  };
+
   const handleClick = () => {
+    setInstallNotice(null);
     if (isInstallable) {
-      void install();
+      void triggerInstall();
     } else {
       setShowGuide(true);
     }
   };
+
+  const currentUrl = typeof window !== 'undefined' ? window.location.href : '/';
 
   return (
     <>
       <button
         type="button"
         onClick={handleClick}
+        disabled={installing}
         title="Install ElectroLab 360 on your desktop, laptop, or phone"
-        className={`inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 font-medium transition-colors whitespace-nowrap shrink-0 ${
+        className={`inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 font-medium transition-colors whitespace-nowrap shrink-0 disabled:opacity-60 ${
           compact ? 'px-2.5 py-1.5 text-xs' : 'px-3 py-1.5 text-xs sm:text-sm'
         }`}
       >
         <Download className="w-3.5 h-3.5 shrink-0" />
-        <span>{compact ? 'Install' : 'Install App'}</span>
+        <span>{installing ? 'Installing...' : compact ? 'Install' : 'Install App'}</span>
       </button>
 
       {showGuide && (
@@ -69,6 +90,49 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
             </div>
 
             <div className="p-5 space-y-4 text-xs text-slate-700">
+              {isInstallable && (
+                <div className="p-3.5 rounded-xl bg-sky-50 border border-sky-200 space-y-2.5">
+                  <p className="font-semibold text-sky-950">
+                    Ready for one-click install on this device
+                  </p>
+                  <button
+                    type="button"
+                    disabled={installing}
+                    onClick={() => void triggerInstall()}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg disabled:opacity-60"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    {installing ? 'Opening installer...' : 'Install ElectroLab 360 Now'}
+                  </button>
+                </div>
+              )}
+
+              {isInIframe && !isInstallable && (
+                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 space-y-2.5 text-amber-950">
+                  <p className="font-semibold">
+                    Open in a direct browser tab to install
+                  </p>
+                  <p className="leading-relaxed">
+                    Browsers block app installation inside preview frames. Open ElectroLab 360 in its own browser tab, then click <strong>Install</strong> (or the install icon in the address bar).
+                  </p>
+                  <a
+                    href={currentUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded-lg"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Open in New Tab to Install
+                  </a>
+                </div>
+              )}
+
+              {installNotice && (
+                <p className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                  {installNotice}
+                </p>
+              )}
+
               {isIOS ? (
                 <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                   <p className="font-semibold text-slate-900 flex items-center gap-1.5">
@@ -101,9 +165,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
                       Windows / Mac / Chromebook (Chrome or Edge)
                     </p>
                     <ol className="list-decimal list-inside space-y-1">
-                      <li>Open this page in its own browser tab (not inside a preview frame).</li>
-                      <li>Click the <strong>Install</strong> icon on the right side of the address bar (or open menu <strong>⋮ → Cast, save, and share → Install ElectroLab 360</strong>).</li>
-                      <li>It will add a desktop shortcut and run in its own app window.</li>
+                      <li>Make sure this app is open in its own browser tab (not a preview frame).</li>
+                      <li>Click the <strong>Install</strong> icon on the right side of the address bar, or open menu <strong>⋮ → Cast, save, and share → Install ElectroLab 360</strong>.</li>
+                      <li>It adds a desktop shortcut and runs in its own window.</li>
                     </ol>
                   </div>
                   <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
@@ -119,7 +183,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
               )}
 
               <p className="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
-                Updates automatically: whenever new changes are approved and published to the student site, the installed app updates itself the next time you open it online.
+                Updates automatically: whenever changes are approved and published to the student site, the installed app updates itself when opened online.
               </p>
             </div>
 
@@ -127,9 +191,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
               <button
                 type="button"
                 onClick={() => setShowGuide(false)}
-                className="px-4 py-2 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg"
+                className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg"
               >
-                Done
+                Close
               </button>
             </div>
           </div>

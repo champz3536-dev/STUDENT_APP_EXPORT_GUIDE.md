@@ -1,10 +1,12 @@
 import { FlaskConical } from 'lucide-react';
+import { TESTING_SITE } from '../lib/testingConfig';
 
 /**
- * Show the amber TESTING SITE banner only on testing/preview/local hosts.
- * On the live student domain (e.g. electrolab360.ai.studio) it automatically hides.
+ * Show the amber TESTING SITE banner only when TESTING_SITE is enabled AND on testing/preview/local hosts.
+ * On the live student domain or when TESTING_SITE is false, it automatically hides.
  */
 export function isTestingHost(): boolean {
+  if (!TESTING_SITE) return false;
   if (typeof window === 'undefined') return false;
   const host = window.location.hostname.toLowerCase();
   if (!host) return false;

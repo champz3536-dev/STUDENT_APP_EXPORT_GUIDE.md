@@ -1,5 +1,5 @@
 import { Ban, LogOut, ShieldAlert, ShieldCheck } from 'lucide-react';
-import { ADMIN_EMAIL } from '../lib/testingConfig';
+import { ADMIN_EMAIL, TESTING_SITE } from '../lib/testingConfig';
 
 interface AccessRestrictedProps {
   email: string;
@@ -33,16 +33,32 @@ export function AccessRestricted({
 
         <div className="space-y-2">
           <h1 className="font-display text-2xl font-semibold text-slate-900">
-            {isBlocked ? 'Account blocked on testing site' : 'Tester access required'}
+            {isBlocked
+              ? TESTING_SITE
+                ? 'Account blocked on testing site'
+                : 'Account blocked'
+              : TESTING_SITE
+                ? 'Tester access required'
+                : 'Administrator approval required'}
           </h1>
           <p className="text-sm text-slate-600 leading-relaxed">
             {isBlocked ? (
+              TESTING_SITE ? (
+                <>
+                  Your account (<strong className="text-slate-900">{email}</strong>) has been blocked from this testing database only. Your student-site login account has not been modified.
+                </>
+              ) : (
+                <>
+                  Your account (<strong className="text-slate-900">{email}</strong>) has been blocked by the administrator ({ADMIN_EMAIL}).
+                </>
+              )
+            ) : TESTING_SITE ? (
               <>
-                Your account (<strong className="text-slate-900">{email}</strong>) has been blocked from this testing database only. Your student-site login account has not been modified.
+                This testing site is restricted to the administrator (<strong className="text-slate-900">{ADMIN_EMAIL}</strong>) and approved testers. Your account (<strong className="text-slate-900">{email}</strong>) is not on the tester list yet.
               </>
             ) : (
               <>
-                This testing site is restricted to the administrator (<strong className="text-slate-900">{ADMIN_EMAIL}</strong>) and approved testers. Your account (<strong className="text-slate-900">{email}</strong>) is not on the tester list yet.
+                Access is managed by the administrator (<strong className="text-slate-900">{ADMIN_EMAIL}</strong>). Your account (<strong className="text-slate-900">{email}</strong>) currently does not have access.
               </>
             )}
           </p>

@@ -15,7 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 import { authedFetch } from '../lib/apiClient';
-import { ADMIN_EMAIL, EXPECTED_TESTING_DB_ID } from '../lib/testingConfig';
+import { ADMIN_EMAIL, EXPECTED_TESTING_DB_ID, TESTING_SITE } from '../lib/testingConfig';
 import { loadAdminOverviewViaClientSdk } from '../services/adminService';
 import type { CircuitPart, CircuitWire } from '../types/project';
 
@@ -180,7 +180,7 @@ export function AdminPanel({
       if (!res.ok) throw new Error(data.error || 'Could not add tester.');
       setNewTesterEmail('');
       setNewTesterNote('');
-      setNotice(`Added ${data.email} to testers on this testing database.`);
+      setNotice(`Added ${data.email} to ${TESTING_SITE ? 'testers on this testing database' : 'the approved list'}.`);
       await loadOverview();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not add tester.');
@@ -199,7 +199,7 @@ export function AdminPanel({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not remove tester.');
-      setNotice(`Removed ${email} from the testing allowlist.`);
+      setNotice(`Removed ${email} from the allowlist.`);
       await loadOverview();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not remove tester.');
@@ -223,7 +223,9 @@ export function AdminPanel({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not block user.');
-      setNotice(`Blocked ${blockTarget.email || blockTarget.uid} in the testing database only.`);
+      setNotice(
+        `Blocked ${blockTarget.email || blockTarget.uid} in the ${TESTING_SITE ? 'testing database only' : 'student database'}.`
+      );
       setBlockTarget(null);
       setBlockReason('');
       await loadOverview();
@@ -244,7 +246,7 @@ export function AdminPanel({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not unblock user.');
-      setNotice(`Unblocked ${userRow.email || userRow.uid} on the testing site.`);
+      setNotice(`Unblocked ${userRow.email || userRow.uid} on the ${TESTING_SITE ? 'testing site' : 'student site'}.`);
       await loadOverview();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not unblock user.');
@@ -354,7 +356,9 @@ export function AdminPanel({
               Database: <code className="font-mono text-[11px] bg-slate-100 px-1.5 py-0.5 rounded">{EXPECTED_TESTING_DB_ID}</code>
             </p>
             <p className="text-xs text-slate-500">
-              Block and Remove actions affect only this testing database. Shared Firebase Auth login accounts are never edited, disabled, or deleted.
+              {TESTING_SITE
+                ? 'Block and Remove actions affect only this testing database. Shared Firebase Auth login accounts are never edited, disabled, or deleted.'
+                : 'Block and Remove & Block enforce access directly on this student database. Shared Firebase Auth login accounts are never edited or deleted.'}
             </p>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center shrink-0">
@@ -387,7 +391,7 @@ export function AdminPanel({
           <div role="alert" className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-2">
             <p className="font-semibold flex items-center gap-1.5">
               <AlertCircle className="w-4 h-4 shrink-0 text-amber-700" />
-              Some testing database collections could not be read:
+              Some {TESTING_SITE ? 'testing' : 'student'} database collections could not be read:
             </p>
             <ul className="list-disc pl-5 space-y-0.5 font-mono text-[11px] break-all">
               {warnings.map((w, idx) => (
@@ -445,9 +449,13 @@ export function AdminPanel({
         {tab === 'users' && (
           <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden overflow-x-auto">
             {loading ? (
-              <p className="p-6 text-sm text-slate-500">Loading testing database users...</p>
+              <p className="p-6 text-sm text-slate-500">
+                Loading {TESTING_SITE ? 'testing' : 'student'} database users...
+              </p>
             ) : users.length === 0 ? (
-              <p className="p-6 text-sm text-slate-500">No users stored in this testing database yet.</p>
+              <p className="p-6 text-sm text-slate-500">
+                No users stored in this {TESTING_SITE ? 'testing' : 'student'} database yet.
+              </p>
             ) : (
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
@@ -456,7 +464,9 @@ export function AdminPanel({
                     <th className="py-3 px-4 font-semibold">Status</th>
                     <th className="py-3 px-4 font-semibold">Age / Consent</th>
                     <th className="py-3 px-4 font-semibold">Progress</th>
-                    <th className="py-3 px-4 font-semibold text-right">Actions (Testing DB only)</th>
+                    <th className="py-3 px-4 font-semibold text-right">
+                      {TESTING_SITE ? 'Actions (Testing DB only)' : 'Actions (Student DB)'}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -474,12 +484,12 @@ export function AdminPanel({
                               Admin
                             </span>
                           )}
-                          {!u.isAdmin && u.isTester && (
+                          {!u.isAdmin && (TESTING_SITE ? u.isTester : !u.isBlocked) && (
                             <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 font-semibold">
-                              Tester
+                              {TESTING_SITE ? 'Tester' : 'Student'}
                             </span>
                           )}
-                          {!u.isAdmin && !u.isTester && (
+                          {!u.isAdmin && TESTING_SITE && !u.isTester && (
                             <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">
                               Not listed
                             </span>
@@ -709,7 +719,7 @@ export function AdminPanel({
           <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden overflow-x-auto">
             {certificates.length === 0 ? (
               <p className="p-6 text-sm text-slate-500">
-                No certificates have been issued yet on this testing database. Verify IDs (like <code className="font-mono text-xs bg-slate-100 px-1 py-0.5 rounded">EL360-L1-XXXX-XXXX</code>) are generated automatically only after a learner completes a level or the full course and claims their certificate.
+                No certificates have been issued yet on this {TESTING_SITE ? 'testing' : 'student'} database. Verify IDs (like <code className="font-mono text-xs bg-slate-100 px-1 py-0.5 rounded">EL360-L1-XXXX-XXXX</code>) are generated automatically only after a learner completes a level or the full course and claims their certificate.
               </p>
             ) : (
               <table className="w-full text-left border-collapse text-xs">
@@ -781,10 +791,18 @@ export function AdminPanel({
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
           <div className="bg-white border border-slate-200 rounded-2xl p-6 max-w-sm w-full space-y-4">
             <h2 className="font-display text-lg font-semibold text-slate-900">
-              Block user on testing site?
+              {TESTING_SITE ? 'Block user on testing site?' : 'Block student account?'}
             </h2>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Blocks <strong>{blockTarget.email || blockTarget.uid}</strong> only inside this testing database. Their shared Firebase Auth login account will not be touched.
+              {TESTING_SITE ? (
+                <>
+                  Blocks <strong>{blockTarget.email || blockTarget.uid}</strong> only inside this testing database. Their shared Firebase Auth login account will not be touched.
+                </>
+              ) : (
+                <>
+                  Immediately blocks <strong>{blockTarget.email || blockTarget.uid}</strong> from accessing the student app until you click Unblock. Their Google login account is not modified.
+                </>
+              )}
             </p>
             <div>
               <label htmlFor="block-reason" className="block text-xs font-semibold text-slate-700 mb-1">
@@ -796,7 +814,7 @@ export function AdminPanel({
                 maxLength={300}
                 value={blockReason}
                 onChange={(e) => setBlockReason(e.target.value)}
-                placeholder="e.g. Testing finished"
+                placeholder={TESTING_SITE ? 'e.g. Testing finished' : 'e.g. Account suspended by admin'}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
               />
             </div>
@@ -814,7 +832,7 @@ export function AdminPanel({
                 onClick={() => void handleConfirmBlock()}
                 className="px-4 py-2 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-lg"
               >
-                Block on Testing DB
+                {TESTING_SITE ? 'Block on Testing DB' : 'Block Student'}
               </button>
             </div>
           </div>

@@ -13,8 +13,10 @@ import {
   signOut as firebaseSignOut,
   type User,
 } from 'firebase/auth';
-import { auth, googleProvider } from '../lib/firebase';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { auth, db, googleProvider } from '../lib/firebase';
 import { authedFetch } from '../lib/apiClient';
+import { TESTING_SITE, isAdminEmail } from '../lib/testingConfig';
 import { upsertUserProfile } from '../services/projectService';
 
 export interface TestingAccessState {
@@ -105,6 +107,8 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
       setAccess({ ...DEFAULT_ACCESS, checked: true });
       return;
     }
+    const accessLabel = TESTING_SITE ? 'testing access' : 'account access';
+    const dbLabel = TESTING_SITE ? 'testing database' : 'database';
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), ACCESS_CHECK_TIMEOUT_MS);
     try {
@@ -114,7 +118,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         setAccess({
           ...DEFAULT_ACCESS,
           checked: true,
-          error: data.error || 'Could not verify testing access.',
+          error: data.error || `Could not verify ${accessLabel}.`,
         });
         return;
       }
@@ -128,13 +132,13 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         error: null,
       };
       setAccess(next);
-      // Only sync user profile document into testing DB once allowlist/admin access is verified
+      // Only sync user profile document once access is verified
       if (next.allowed) {
         try {
           await upsertUserProfile(targetUser);
         } catch (err) {
           console.error('Could not sync user profile:', err);
-          setAuthError('Signed in, but your profile could not be synced to the testing database.');
+          setAuthError(`Signed in, but your profile could not be synced to the ${dbLabel}.`);
         }
       }
     } catch (err) {
@@ -143,8 +147,8 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         ...DEFAULT_ACCESS,
         checked: true,
         error: aborted
-          ? 'Checking testing access timed out. Please try again.'
-          : 'Could not reach the server to verify testing access.',
+          ? `Checking ${accessLabel} timed out. Please try again.`
+          : `Could not reach the server to verify ${accessLabel}.`,
       });
     } finally {
       window.clearTimeout(timer);
@@ -171,6 +175,54 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
       clearSignInTimers();
     };
   }, [checkAccessForUser, clearSignInTimers]);
+
+  // Real-time block enforcement: if Admin blocks or removes a user while they have the app/PWA open,
+  // immediately lock them out without requiring a page reload.
+  useEffect(() => {
+    if (!user || isAdminEmail(user.email)) return;
+
+    let wasBlocked: boolean | null = null;
+    const unsubBlock = onSnapshot(
+      doc(db, 'blockedUsers', user.uid),
+      (snap) => {
+        if (snap.exists()) {
+          wasBlocked = true;
+          const data = snap.data() as { reason?: unknown } | undefined;
+          const reason =
+            typeof data?.reason === 'string' && data.reason.trim() ? data.reason.trim() : null;
+          setAccess((prev) => ({
+            ...prev,
+            checked: true,
+            allowed: false,
+            isBlocked: true,
+            blockReason: reason,
+          }));
+        } else if (wasBlocked === true) {
+          wasBlocked = false;
+          void checkAccessForUser(user);
+        } else {
+          wasBlocked = false;
+        }
+      },
+      () => {
+        // Fallback to server check if snapshot listener encounters a transient error
+      }
+    );
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void checkAccessForUser(user);
+      }
+    };
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+
+    return () => {
+      unsubBlock();
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+    };
+  }, [user, checkAccessForUser]);
 
   const refreshAccess = useCallback(async () => {
     await checkAccessForUser(auth.currentUser);

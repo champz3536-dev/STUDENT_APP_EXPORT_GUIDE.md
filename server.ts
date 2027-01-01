@@ -9,6 +9,7 @@ import { compileArduinoSketch } from './src/lib/arduinoCompiler.ts';
 import {
   ADMIN_EMAIL,
   LEVEL_COMPLETION_REQUIREMENTS,
+  TESTING_SITE,
   computeTierPoints,
   emailToKey,
   formatSchoolForCertificate,
@@ -192,8 +193,12 @@ async function startServer() {
         if (!access.allowed) {
           res.status(403).json({
             error: access.isBlocked
-              ? 'Your account is blocked on this testing site.'
-              : 'Access restricted to the admin and approved testers.',
+              ? TESTING_SITE
+                ? 'Your account is blocked on this testing site.'
+                : 'Your account has been blocked by the administrator.'
+              : TESTING_SITE
+                ? 'Access restricted to the admin and approved testers.'
+                : 'Access restricted by the administrator.',
             code: access.isBlocked ? 'blocked' : 'not-tester',
           });
           return;
@@ -221,7 +226,7 @@ async function startServer() {
     const hasRemote = remoteUrl.length > 0 && isValidCompilerUrl(remoteUrl);
     res.json({
       ok: true,
-      testingSite: true,
+      testingSite: TESTING_SITE,
       databaseId: TESTING_DATABASE_ID,
       compiler: hasRemote ? 'remote-arduino-cli' : 'builtin-sim',
       emailProvider: getEmailProvider(),
@@ -459,7 +464,9 @@ async function startServer() {
     const reason =
       typeof body?.reason === 'string' && body.reason.trim()
         ? body.reason.trim().slice(0, 300)
-        : 'Blocked by admin on testing site.';
+        : TESTING_SITE
+          ? 'Blocked by admin on testing site.'
+          : 'Blocked by administrator.';
 
     if (!SAFE_ID_REGEX.test(uid)) {
       res.status(400).json({ error: 'Invalid user ID.' });
@@ -482,7 +489,7 @@ async function startServer() {
         ['blockedAt']
       );
       await fsCommitWrites([write], req.authUser!.idToken);
-      res.json({ ok: true, uid, testingDatabaseOnly: true });
+      res.json({ ok: true, uid, testingDatabaseOnly: TESTING_SITE });
     } catch (err) {
       res.status(502).json({ error: err instanceof Error ? err.message : 'Could not block user.' });
     }
@@ -576,12 +583,12 @@ async function startServer() {
         ok: true,
         uid,
         blocked: true,
-        testingDatabaseOnly: true,
+        testingDatabaseOnly: TESTING_SITE,
         firebaseAuthUntouched: true,
       });
     } catch (err) {
       res.status(502).json({
-        error: err instanceof Error ? err.message : 'Could not remove user data from testing DB.',
+        error: err instanceof Error ? err.message : 'Could not remove user data from database.',
       });
     }
   });
@@ -630,7 +637,7 @@ async function startServer() {
       if (!doc) {
         res.status(404).json({
           valid: false,
-          error: 'No issued certificate matches this ID on the ElectroLab 360 testing database.',
+          error: `No issued certificate matches this ID on the ElectroLab 360 ${TESTING_SITE ? 'testing' : 'student'} database.`,
         });
         return;
       }
@@ -654,7 +661,7 @@ async function startServer() {
     } catch {
       res.status(502).json({
         valid: false,
-        error: 'Verification service could not reach the testing database.',
+        error: `Verification service could not reach the ${TESTING_SITE ? 'testing' : 'student'} database.`,
       });
     }
   });
@@ -736,7 +743,7 @@ async function startServer() {
               issuedBy: 'ElectroLab 360',
               issuedAt: existingCertDoc.fields.issuedAt ?? existingDates[tier] ?? new Date().toISOString(),
               status: String(existingCertDoc.fields.status ?? 'valid'),
-              testingSite: true,
+              testingSite: TESTING_SITE,
             },
           });
           return;
@@ -772,7 +779,7 @@ async function startServer() {
           totalPoints,
           issuedBy: 'ElectroLab 360',
           status: 'valid',
-          testingSite: true,
+          testingSite: TESTING_SITE,
         },
         ['issuedAt']
       );
@@ -913,7 +920,7 @@ async function startServer() {
 
   function buildWelcomePayload(rawName: string) {
     const cleanName = rawName.trim().slice(0, 80) || 'Maker';
-    const subject = 'Welcome to ElectroLab 360 (Testing)';
+    const subject = TESTING_SITE ? 'Welcome to ElectroLab 360 (Testing)' : 'Welcome to ElectroLab 360';
     const whatYouCanDo = [
       'Build and test real circuits with Arduino Uno, sensors, LEDs, motors, LCD/OLED, keypad, 74HC595, RTC, and MicroSD.',
       'Use live bench instruments: Multimeter (V), adjustable DC Power Supply, and Mini Oscilloscope.',
@@ -925,6 +932,10 @@ async function startServer() {
       'If building in real life later: an Arduino Uno R3, USB cable, breadboard, jumper wires, 220Ω resistors, LEDs, push buttons, and a buzzer.',
       'A notebook to jot down sensor readings, quiz takeaways, and project ideas.',
     ];
+    const subtitleLabel = TESTING_SITE ? 'ElectroLab 360 · Testing Site' : 'ElectroLab 360';
+    const introText = TESTING_SITE
+      ? 'Thanks for signing in to the ElectroLab 360 testing site. Your isolated testing workbench and Arduino Learning lab are ready whenever you are.'
+      : 'Thanks for signing in to ElectroLab 360. Your circuit workbench and Arduino Learning lab are ready whenever you are.';
     const html = `<!doctype html>
 <html lang="en">
   <head>
@@ -939,9 +950,9 @@ async function startServer() {
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:580px; background-color:#ffffff; border:1px solid #e2e8f0; border-radius:12px; padding:28px;">
             <tr>
               <td>
-                <p style="margin:0 0 6px; font-size:12px; font-weight:700; letter-spacing:0.12em; text-transform:uppercase; color:#b45309;">ElectroLab 360 · Testing Site</p>
+                <p style="margin:0 0 6px; font-size:12px; font-weight:700; letter-spacing:0.12em; text-transform:uppercase; color:#b45309;">${escapeHtml(subtitleLabel)}</p>
                 <h1 style="font-size:22px; color:#0f172a; margin:0 0 10px;">Welcome, ${escapeHtml(cleanName)}</h1>
-                <p style="margin:0 0 18px; font-size:14px; color:#334155;">Thanks for signing in to the ElectroLab 360 testing site. Your isolated testing workbench and Arduino Learning lab are ready whenever you are.</p>
+                <p style="margin:0 0 18px; font-size:14px; color:#334155;">${escapeHtml(introText)}</p>
                 <h2 style="font-size:14px; margin:20px 0 8px; color:#0f172a;">What you can do here</h2>
                 <ul style="margin:0; padding-left:20px; font-size:14px; color:#334155;">
                   ${whatYouCanDo.map((item) => `<li style="margin-bottom:6px;">${escapeHtml(item)}</li>`).join('')}
@@ -959,7 +970,7 @@ async function startServer() {
     </table>
   </body>
 </html>`;
-    const text = `Welcome to ElectroLab 360 (Testing), ${cleanName}.\n\nWhat you can do here:\n${whatYouCanDo.map((x) => `- ${x}`).join('\n')}\n\nWhat you can prepare:\n${whatToPrepare.map((x) => `- ${x}`).join('\n')}\n\nHappy building,\nThe ElectroLab 360 Team`;
+    const text = `${subject}, ${cleanName}.\n\nWhat you can do here:\n${whatYouCanDo.map((x) => `- ${x}`).join('\n')}\n\nWhat you can prepare:\n${whatToPrepare.map((x) => `- ${x}`).join('\n')}\n\nHappy building,\nThe ElectroLab 360 Team`;
     return { cleanName, subject, whatYouCanDo, whatToPrepare, html, text };
   }
 
